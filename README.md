@@ -38,6 +38,7 @@ Nothing in your file changes, and nothing is copied. Each frame or slide is expo
 2. Each line of that layer is matched to the text layer it came from. **Figma Friend** checks every glyph against the installed font file, fixed at the variable font axis values Figma used: the width and the left, bottom and right edges must agree within one font unit.
 3. For the lines that passed, the plugin finds their letter outlines in Figma's PDF (each outline must sit inside its glyph's box, in the line's own colour) and takes them out. A line whose outlines can't all be found stays as it is.
 4. Those lines are written back as real text, glyph by glyph at Figma's positions, with Figma's own widths and the characters from Figma's character map, so copy and paste gives the same text as Figma's export.
+5. Before the pages are joined into one file, each page is tidied up so that strict readers such as InDesign take it: Figma's accessibility tags are taken out (they don't survive joining pages), Figma's invisible text fonts get a proper size box, and the see-through mask Figma uses to cut a slide or frame to size becomes a plain crop, so the page no longer counts as transparent. The file also gets its language and the usual XMP metadata.
 
 ## What stays as outlines
 
@@ -55,6 +56,7 @@ Outlined text still selects and copies as in Figma's own export.
 ```sh
 npm run watch       # rebuilds on save
 npm run typecheck
+node test/run.mjs --clean <output folder>   # checks step 5 on a small Figma-like page
 node test/run.mjs <exports folder> <fonts folder> <path to font-helper/Resources/fontwork.py> <output folder>
 ```
 
