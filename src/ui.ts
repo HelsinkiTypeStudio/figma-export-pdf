@@ -1,9 +1,11 @@
 // figma-export-pdf, the plugin's hidden window: reads Figma's export of each page, asks
 // Figma Friend for the fonts, swaps the letter outlines for real text and saves the PDF.
 // It only shows itself if you ask for the details at the end.
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { readExportA } from "./pdf/figma-a";
 import { assemblePage } from "./pdf/assemble";
+import { cleanPage, catalogExtras } from "./pdf/clean";
+import { xmp } from "./pdf/metadata";
 import { planPage, finishPlan, PagePlan } from "./plan";
 import { Helper } from "./helper";
 import type { PageJob, ToMain, ToUI } from "./types";
@@ -104,16 +106,27 @@ function report(): string {
 async function onDone() {
   timing.push(`exporting ${((Date.now() - started - pageMs) / 1000).toFixed(1)} s, fonts and real text ${(pageMs / 1000).toFixed(1)} s`);
   const t0 = Date.now();
-  const out = await PDFDocument.create();
+  const out = await PDFDocument.create({ updateMetadata: false });
+  let extras: ReturnType<typeof catalogExtras> | undefined;
   for (const p of pages) {
     if (!p) continue;
+    // Figma's tags don't survive joining the pages, so they go, with a few other tidy-ups
+    // that strict readers such as InDesign want.
+    cleanPage(p.result);
+    extras ??= catalogExtras(p.result);
     const [page] = await out.copyPages(p.result, [0]);
     out.addPage(page);
   }
   const t1 = Date.now();
-  out.setTitle(fileName);
-  out.setProducer("figma-export-pdf with Figma Friend");
+  const now = new Date();
+  const producer = "figma-export-pdf with Figma Friend";
+  out.setTitle(fileName, { showInWindowTitleBar: true });
+  out.setProducer(producer);
   out.setCreator("Figma");
+  out.setCreationDate(now);
+  out.setModificationDate(now);
+  out.catalog.set(PDFName.of("Lang"), extras?.lang ?? PDFString.of("en"));
+  out.catalog.set(PDFName.of("Metadata"), out.context.register(xmp(out, { title: fileName, creator: "Figma", producer, date: now })));
   const bytes = await out.save({ useObjectStreams: true, objectsPerTick: Infinity });
   timing.push(`joining pages ${((t1 - t0) / 1000).toFixed(1)} s, writing the file ${((Date.now() - t1) / 1000).toFixed(1)} s`);
   send({ type: "status", text: "Choose where to save the PDF", fraction: 1, noBar: true });

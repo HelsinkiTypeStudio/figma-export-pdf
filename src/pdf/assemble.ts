@@ -203,9 +203,14 @@ function realLine(lp: LinePlan, fonts: Map<string, EmbeddedFont>, colorSpace: st
 function hiddenLine(line: HiddenLine, rename: Map<string, string>): string {
   let s = `q ${matrixString(line.ctm)} cm\nBT\n3 Tr\n${matrixString(line.tm)} Tm\n`;
   let open = false;
+  let current = "";
   const close = () => { if (open) { s += "] TJ\n"; open = false; } };
   for (const part of line.parts) {
-    if (part.kind === "font") { close(); s += `/${rename.get(part.name) ?? part.name} ${fmt(part.size)} Tf\n`; continue; }
+    if (part.kind === "font") {
+      const tf = `/${rename.get(part.name) ?? part.name} ${fmt(part.size)} Tf`;
+      if (tf !== current) { close(); s += tf + "\n"; current = tf; }
+      continue;
+    }
     if (!open) { s += "[ "; open = true; }
     if (part.kind === "adjust") s += `${fmt(part.value)} `;
     else s += literal(part.codes) + " ";
@@ -315,7 +320,7 @@ function countForms(doc: PDFDocument, content: string, res: PDFDict, counts = ne
  * The rectangle an alpha mask lets through, when the mask is nothing but one opaque
  * rectangle: Figma clips slides and frames this way. Anything else gives undefined.
  */
-function maskRect(doc: PDFDocument, mask: PDFDict): Rect | undefined {
+export function maskRect(doc: PDFDocument, mask: PDFDict): Rect | undefined {
   if (dictGet(doc, mask, "S")?.toString() !== "/Alpha") return undefined;
   const tr = dictGet(doc, mask, "TR");
   if (tr && tr.toString() !== "/Identity") return undefined;
@@ -339,6 +344,11 @@ function maskRect(doc: PDFDocument, mask: PDFDict): Rect | undefined {
       case "cm": m = multiply(nums.slice(-6) as Matrix, m); break;
       case "cs": case "scn": case "sc": case "g": case "rg": case "n": case "h": break;
       case "m": case "l": pts.push(apply(m, nums[0], nums[1])); break;
+      case "re": {
+        const [x, y, w, h] = nums;
+        pts.push(apply(m, x, y), apply(m, x + w, y), apply(m, x + w, y + h), apply(m, x, y + h));
+        break;
+      }
       case "f": case "f*": fills++; break;
       case "c": case "v": case "y": curves++; break;
       default: return undefined;
